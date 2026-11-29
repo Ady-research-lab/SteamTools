@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using FluentAvalonia.UI.Controls;
 using FluentAvalonia.UI.Media.Animation;
 using FluentAvalonia.UI.Navigation;
-using System.Xml.Linq;
 
 namespace BD.WTTS.Services.Implementation;
 
@@ -16,32 +15,18 @@ public sealed class NavigationService : INavigationService
 
     public object? GetViewModelToPageContent(object viewModel, bool isCreateInstance = true)
     {
-        string name;
+        var pageType = ResolvePageType(viewModel as Type ?? viewModel.GetType());
+        return isCreateInstance && pageType is not null ? Activator.CreateInstance(pageType) : pageType;
+    }
 
-        if (viewModel is Type t)
-        {
-            name = t.Name;
-        }
-        else
-        {
-            name = viewModel.GetType().Name;
-        }
-
-        var type = name switch
-        {
-            nameof(DebugPageViewModel) => typeof(DebugPage),
-            nameof(TextBoxWindowViewModel) => typeof(TextInputDialogPage),
-            nameof(MessageBoxWindowViewModel) => typeof(MessageBoxPage),
-            nameof(LoginOrRegisterWindowViewModel) => typeof(LoginOrRegisterPage),
-            _ => null,
-        };
-
-        if (isCreateInstance && type != null)
-        {
-            return Activator.CreateInstance(type);
-        }
-
-        return type;
+    [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
+    private static Type? ResolvePageType(Type viewModelType)
+    {
+        if (viewModelType == typeof(DebugPageViewModel)) return typeof(DebugPage);
+        if (viewModelType == typeof(TextBoxWindowViewModel)) return typeof(TextInputDialogPage);
+        if (viewModelType == typeof(MessageBoxWindowViewModel)) return typeof(MessageBoxPage);
+        if (viewModelType == typeof(LoginOrRegisterWindowViewModel)) return typeof(LoginOrRegisterPage);
+        return null;
     }
 
     public void SetFrame(Frame f)
@@ -49,26 +34,9 @@ public sealed class NavigationService : INavigationService
         if (_frame != null)
         {
             _frame.NavigationFailed -= OnNavigationFailed;
-            _frame.Navigated -= OnFrameNavigated;
         }
         _frame = f;
         _frame.NavigationFailed += OnNavigationFailed;
-        _frame.Navigated += OnFrameNavigated;
-
-        if (savedNavigation is { } state)
-        {
-            savedNavigation = null;
-            if (state.CurrentPage != null)
-                _frame.NavigateToType(state.CurrentPage, state.CurrentParameter!, new FrameNavigationOptions
-                {
-                    IsNavigationStackEnabled = false,
-                    TransitionInfoOverride = new SuppressNavigationTransitionInfo(),
-                });
-            foreach (var item in state.BackStack)
-                _frame.BackStack.Add(item.ToEntry());
-            foreach (var item in state.ForwardStack)
-                _frame.ForwardStack.Add(item.ToEntry());
-        }
 
         if (pendingNavigation is { } pending)
         {
@@ -77,49 +45,20 @@ public sealed class NavigationService : INavigationService
         }
     }
 
-    void OnFrameNavigated(object? sender, FANavigationEventArgs e)
+    internal void ResetFrame()
     {
-        currentParameter = e.Parameter;
-        currentHasContext = e.Content is Control page && e.SourcePageType != page.GetType();
-    }
-
-    internal MainWindowViewState? CaptureFrameState()
-    {
-        if (_frame == null)
-            return new MainWindowViewState();
-        if (currentHasContext || !CanSaveParameter(currentParameter) ||
-            _frame.BackStack.Any(x => x.Context != null || !CanSaveParameter(x.Parameter)) ||
-            _frame.ForwardStack.Any(x => x.Context != null || !CanSaveParameter(x.Parameter)))
-            return null;
-
-        return new MainWindowViewState
-        {
-            CurrentPage = _frame.CurrentSourcePageType,
-            CurrentParameter = currentParameter,
-            BackStack = _frame.BackStack.Select(x => new MainWindowViewState.NavigationEntry(x.SourcePageType, x.Parameter)).ToArray(),
-            ForwardStack = _frame.ForwardStack.Select(x => new MainWindowViewState.NavigationEntry(x.SourcePageType, x.Parameter)).ToArray(),
-        };
-    }
-
-    static bool CanSaveParameter(object? value) => value == null || value is string or Guid ||
-        value.GetType().IsPrimitive || value.GetType().IsEnum;
-
-    internal void SaveFrameState(Frame frame, MainWindowViewState state)
-    {
-        if (!ReferenceEquals(_frame, frame))
-            return;
-        savedNavigation = state;
-        ClearFrame(frame);
-    }
-
-    internal void ClearFrame(Frame frame)
-    {
-        if (!ReferenceEquals(_frame, frame))
-            return;
-        _frame.NavigationFailed -= OnNavigationFailed;
-        _frame.Navigated -= OnFrameNavigated;
+        if (_frame != null)
+            _frame.NavigationFailed -= OnNavigationFailed;
         _frame = null;
+        // Detach may be traversing the host's children; release ownership without changing its tree.
         _overlayHost = null;
+        pendingNavigation = null;
+    }
+
+    internal void DetachFrame(Frame frame)
+    {
+        if (ReferenceEquals(_frame, frame))
+            ResetFrame();
     }
 
     static void OnNavigationFailed(object? sender, FluentAvalonia.UI.Navigation.FANavigationFailedEventArgs e)
@@ -135,11 +74,11 @@ public sealed class NavigationService : INavigationService
         _overlayHost = p;
     }
 
-    public void Navigate(Type? t, NavigationTransitionEffect effect = NavigationTransitionEffect.None, bool useCache = true)
+    public void Navigate([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type? t, NavigationTransitionEffect effect = NavigationTransitionEffect.None, bool useCache = true)
     {
         if (_frame == null)
         {
-            pendingNavigation = (t, effect, useCache);
+            pendingNavigation = new PendingNavigation(t, effect, useCache);
             return;
         }
 
@@ -149,18 +88,8 @@ public sealed class NavigationService : INavigationService
             TransitionInfoOverride = GetNavigationTransitionInfo(effect)
         };
 
-        if (t == null)
-        {
-            navOptions.IsNavigationStackEnabled = false;
-            _frame.NavigateToType(typeof(ErrorPage), null, navOptions);
-            return;
-        }
-
-        if (t.IsSubclassOf(typeof(ViewModelBase)))
-        {
-            var pageType = GetViewModelToPageContent(t, false);
-            t = pageType as Type;
-        }
+        if (t?.IsSubclassOf(typeof(ViewModelBase)) == true)
+            t = ResolvePageType(t);
 
         if (t == null)
         {
@@ -172,10 +101,6 @@ public sealed class NavigationService : INavigationService
         if (_frame.Content?.GetType() != t)
         {
             _frame.NavigateToType(t, null, navOptions);
-            //if (!useCache && navOptions.IsNavigationStackEnabled)
-            //{
-            //    _frame.BackStack.Remove(_frame.BackStack.Last());
-            //}
         }
     }
 
@@ -188,10 +113,7 @@ public sealed class NavigationService : INavigationService
         }
 
         if (t.IsSubclassOf(typeof(ViewModelBase)))
-        {
-            var pageType = GetViewModelToPageContent(t, false);
-            t = pageType as Type;
-        }
+            t = ResolvePageType(t);
 
         if (t == null)
         {
@@ -253,7 +175,7 @@ public sealed class NavigationService : INavigationService
             },
             NavigationTransitionEffect.DrillIn => new DrillInNavigationTransitionInfo(),
             NavigationTransitionEffect.Entrance => new EntranceNavigationTransitionInfo(),
-            _ => new SuppressNavigationTransitionInfo(),
+            _ => FrameEffect.NoTransition,
         };
 
         return transitionInfo;
@@ -261,10 +183,13 @@ public sealed class NavigationService : INavigationService
 
     private Frame? _frame;
     private Panel? _overlayHost;
-    private MainWindowViewState? savedNavigation;
-    private (Type? Page, NavigationTransitionEffect Effect, bool UseCache)? pendingNavigation;
-    private object? currentParameter;
-    private bool currentHasContext;
+    private PendingNavigation? pendingNavigation;
+
+    private readonly record struct PendingNavigation(
+        [param: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
+        [property: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type? Page,
+        NavigationTransitionEffect Effect,
+        bool UseCache);
 }
 
 

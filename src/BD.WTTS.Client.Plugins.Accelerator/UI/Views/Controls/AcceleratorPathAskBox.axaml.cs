@@ -1,6 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
-using ReactiveUI.Avalonia;
+using ReactiveUI.Avalonia.Reactive;
 using BD.WTTS.Helpers;
 
 namespace BD.WTTS.UI.Views.Controls;
@@ -22,7 +22,7 @@ public partial class AcceleratorPathAskBox : ReactiveUserControl<MessageBoxWindo
 
         var folders = await toplevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions()
         {
-            Title = "选择文件夹",
+            Title = Strings.L10nAccel_147,
             AllowMultiple = false,
         });
 

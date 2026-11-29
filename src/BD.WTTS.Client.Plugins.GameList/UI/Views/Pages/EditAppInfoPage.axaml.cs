@@ -1,10 +1,7 @@
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
-using ReactiveUI.Avalonia;
-using Avalonia.VisualTree;
+using ReactiveUI.Avalonia.Reactive;
 using BD.SteamClient.Enums.SteamGridDB;
 using BD.SteamClient.Models.SteamGridDB;
-using BD.WTTS.UI.Views.Controls;
 
 namespace BD.WTTS.UI.Views.Pages;
 
@@ -17,14 +14,11 @@ public partial class EditAppInfoPage : ReactiveUserControl<EditAppInfoPageViewMo
         InitializeComponent();
     }
 
-    public void ResetGridImage_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    protected override Avalonia.Size MeasureOverride(Avalonia.Size availableSize)
     {
-        if (ViewModel != null)
-        {
-            gridItemType = (SteamGridItemType?)(sender as Control)?.Tag ?? SteamGridItemType.Grid;
-            ViewModel.SelectGrid = null;
-            ViewModel.ApplyCustomImageToApp(gridItemType);
-        }
+        var size = new Avalonia.Size(Math.Min(560, availableSize.Width), Math.Min(520, availableSize.Height));
+        base.MeasureOverride(size);
+        return size;
     }
 
     public void HideGridDialog_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -41,30 +35,16 @@ public partial class EditAppInfoPage : ReactiveUserControl<EditAppInfoPageViewMo
             ViewModel.RefreshSteamGridItemList(gridItemType);
             SteamGridDBContent.IsVisible = true;
             MediaContent.IsVisible = false;
-            //var dialog = new ContentDialog
-            //{
-            //    Title = Strings.SteamGridDBTitle,
-            //    CloseButtonText = Strings.Cancel,
-            //    DefaultButton = ContentDialogButton.Primary,
-            //    PrimaryButtonText = Strings.Confirm,
-            //    Content = SteamGridDBContent,
-            //};
-            //var r = await dialog.ShowAsync();
-            //if (r == ContentDialogResult.Primary)
-            //{
-            //    ViewModel.ApplyCustomImageToApp(type);
-            //}
         }
     }
 
-    private void SteamGridDBItem_Tapped(object? sender, Avalonia.Input.TappedEventArgs e)
+    private async void SteamGridDBItem_Tapped(object? sender, Avalonia.Input.TappedEventArgs e)
     {
-        if (sender is Control c && c.DataContext is SteamGridItem gridItem)
+        if (ViewModel is { } vm && sender is Control { DataContext: SteamGridItem gridItem })
         {
-            ViewModel!.SelectGrid = gridItem;
-            ViewModel.ApplyCustomImageToApp(gridItemType);
             SteamGridDBContent.IsVisible = false;
             MediaContent.IsVisible = true;
+            await vm.ApplyCustomImageToApp(gridItemType, gridItem);
         }
     }
 }

@@ -69,11 +69,11 @@ public partial class ScriptPageViewModel : TabItemViewModel
     {
         if (UserService.Current.IsAuthenticated == false)
         {
-            Toast.Show(ToastIcon.Error, "脚本商店需要登录账号才可访问");
+            Toast.Show(ToastIcon.Error, Strings.L10nAccel_146);
             UserService.Current.ShowWindow();
             return;
         }
-        var model = new ScriptStorePageViewModel();
+        using var model = new ScriptStorePageViewModel();
         await IWindowManager.Instance.ShowTaskDialogAsync(model,
                        Strings.ScriptStore,
                        pageContent: new ScriptStorePage(),

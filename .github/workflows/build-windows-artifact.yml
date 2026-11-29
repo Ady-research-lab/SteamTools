@@ -1,7 +1,6 @@
 name: Build Windows (Artifact)
 
-# win-x64 构建，产物仅上传为 artifact，不创建 Release。
-# 依赖官方发布工具 `run --rids win-x64`；无签名证书时签名自动跳过。
+# 上传 Windows x64 的 JIT 和 Native AOT 便携包。
 
 on:
   workflow_dispatch:
@@ -16,7 +15,7 @@ env:
 jobs:
   build-windows-x64:
     name: Windows x64 → artifact
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 120
 
     steps:
@@ -26,50 +25,46 @@ jobs:
           fetch-depth: 1
           submodules: recursive
 
+      - name: Read .NET SDK version
+        id: sdk
+        shell: pwsh
+        run: |
+          $sdkVersion = (Get-Content -LiteralPath global.json -Raw | ConvertFrom-Json).sdk.version
+          if ([string]::IsNullOrWhiteSpace($sdkVersion)) {
+            throw 'global.json must specify sdk.version.'
+          }
+          "version=$sdkVersion" >> $env:GITHUB_OUTPUT
+
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
         with:
-          # AppHost 与 CopyRuntime 硬编码 runtime 11.0.0-rc.3.26522.148，SDK 必须同版本
-          dotnet-version: '11.0.100-rc.3.26522.148'
-
-      - name: Prepare environment
-        shell: pwsh
-        run: |
-          dotnet --info
-          # 放开 global.json 的 prerelease 限制
-          $g = Get-Content global.json -Raw | ConvertFrom-Json
-          $g.sdk.version = '11.0.100-rc.3.26522.148'
-          $g.sdk.allowPrerelease = $true
-          $g | ConvertTo-Json -Depth 5 | Set-Content global.json -Encoding UTF8
-
-          # 依赖断言：7z.dll（SevenZipSharp 打包用）、Windows SDK（makepri/makeappx）、
-          # shared frameworks（CopyRuntime 按版本目录整拷，缺目录会静默跳过）
-          $deps = @(
-            (Join-Path $env:ProgramFiles '7-Zip\7z.dll'),
-            'C:\Program Files (x86)\Windows Kits\10\bin',
-            'C:\Program Files\dotnet\shared\Microsoft.NETCore.App\11.0.0-rc.3.26522.148',
-            'C:\Program Files\dotnet\shared\Microsoft.AspNetCore.App\11.0.0-rc.3.26522.148',
-            'C:\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App\11.0.0-rc.3.26522.148'
-          )
-          $deps | Where-Object { -not (Test-Path $_) } | ForEach-Object { throw "Missing: $_" }
+          dotnet-version: ${{ steps.sdk.outputs.version }}
 
       - name: Publish win-x64
-        run: dotnet run --project src/BD.WTTS.Client.Tools.Publish -c Release -- run --rids win-x64
+        shell: pwsh
+        run: dotnet run --project src/BD.WTTS.Client.Tools.Publish/BD.WTTS.Client.Tools.Publish.csproj -c Release --no-launch-profile -- run --rids win-x64 --aot true
 
       - name: Collect artifacts
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
+          $publishDir = 'src/BD.WTTS.Client.Avalonia.App/bin/Release/Publish'
+          $files = Get-ChildItem -LiteralPath $publishDir -File -Filter '*.7z'
           $out = Join-Path $env:GITHUB_WORKSPACE '_artifacts'
           New-Item -ItemType Directory -Path $out -Force | Out-Null
-          # 产物文件名含 "[Release] " 前缀，方括号会被 PS 当通配符，须用 -LiteralPath
-          Get-ChildItem 'src/BD.WTTS.Client.Avalonia.App/bin/Release' -Recurse -Include *.7z |
-            ForEach-Object {
-              $dst = Join-Path $out ($_.Name -replace '^\[Release\] ', '')
-              Copy-Item -LiteralPath $_.FullName -Destination $dst -Force
-              Write-Host "collected: $($_.Name) ($([math]::Round($_.Length/1MB,1)) MB)"
+          foreach ($mode in 'jit', 'aot') {
+            $product = if ($mode -eq 'aot') { 'Steam++(Native AOT)' } else { 'Steam++' }
+            $escapedProduct = [regex]::Escape($product)
+            $pattern = "^\[Release\] ${escapedProduct}_v(?<version>[^_]+)_win_x64_\d{6}_\d+\.7z$"
+            $packages = @($files | Where-Object Name -CMatch $pattern)
+            if ($packages.Count -ne 1 -or $packages[0].Length -eq 0) {
+              throw "Expected one nonempty $mode .7z package for win-x64."
             }
-          if (-not (Get-ChildItem -LiteralPath $out)) { throw 'No artifacts collected' }
+
+            $version = [regex]::Match($packages[0].Name, $pattern).Groups['version'].Value
+            $name = "Steam++_v${version}_win_x64_${mode}.7z"
+            Copy-Item -LiteralPath $packages[0].FullName -Destination (Join-Path $out $name)
+            Write-Host "Collected $name ($([math]::Round($packages[0].Length / 1MB, 1)) MB)"
+          }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -78,3 +73,4 @@ jobs:
           path: _artifacts/
           retention-days: 7
           if-no-files-found: error
+          compression-level: 0

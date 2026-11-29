@@ -30,16 +30,8 @@
                     </On>
                 </OnFormFactor>
             </TabStrip.ItemsPanel>
-            <TabStripItem Content="已有令牌">
-                <TabStripItem.Tag>
-                    <x:Type TypeName="spp:AuthenticatorHomePage" />
-                </TabStripItem.Tag>
-            </TabStripItem>
-            <TabStripItem Content="Steam 市场">
-                <TabStripItem.Tag>
-                    <x:Type TypeName="spp:SteamMarketManagePage" />
-                </TabStripItem.Tag>
-            </TabStripItem>
+            <TabStripItem Name="AuthenticatorTab" Content="{x:Static spp:Strings.L10nAuthIdle_Text041}" />
+            <TabStripItem Name="SteamMarketTab" Content="{x:Static spp:Strings.L10nAuthIdle_Text042}" />
         </TabStrip>
         <ui:FAFrame Name="InnerNavFrame" IsNavigationStackEnabled="False" />
     </Panel>

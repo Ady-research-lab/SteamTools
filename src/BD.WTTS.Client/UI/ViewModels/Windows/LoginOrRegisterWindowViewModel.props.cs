@@ -4,10 +4,16 @@ using static BD.WTTS.ApiConstants;
 
 namespace BD.WTTS.UI.ViewModels;
 
-public sealed class ExternalLoginChannelViewModel : RIdTitleIconViewModel<string, ResIcon>
+public sealed class ExternalLoginChannelViewModel : IdTitleIconViewModel<string, ResIcon>
 {
     ExternalLoginChannelViewModel()
     {
+    }
+
+    public override string Title
+    {
+        get => GetTitleById(Id);
+        set => base.Title = value;
     }
 
     Color iconBgColor;
@@ -76,14 +82,9 @@ public sealed class ExternalLoginChannelViewModel : RIdTitleIconViewModel<string
     /// 创建实例
     /// </summary>
     /// <param name="id"></param>
-    /// <param name="vm"></param>
     /// <returns></returns>
-    public static ExternalLoginChannelViewModel Create(string id, IDisposableHolder vm)
-    {
-        ExternalLoginChannelViewModel r = new() { Id = id, };
-        r.OnBind(vm);
-        return r;
-    }
+    public static ExternalLoginChannelViewModel Create(string id)
+        => new() { Id = id };
 }
 
 public partial class LoginOrRegisterWindowViewModel
@@ -92,13 +93,13 @@ public partial class LoginOrRegisterWindowViewModel
     public const string Privacy = "Privacy";
 
     [Reactive]
-    public string? CurrentSelectChannel { get; set; }
+    public partial string? CurrentSelectChannel { get; set; }
 
     [Reactive]
-    public string? PhoneNumber { get; set; }
+    public partial string? PhoneNumber { get; set; }
 
     [Reactive]
-    public string? SmsCode { get; set; }
+    public partial string? SmsCode { get; set; }
 
     private int _TimeLimit = SMSInterval;
 
@@ -115,20 +116,20 @@ public partial class LoginOrRegisterWindowViewModel
     public static string DefaultBtnSendSmsCodeText => Strings.User_GetSMSCode;
 
     [Reactive]
-    public string BtnSendSmsCodeText { get; set; } = DefaultBtnSendSmsCodeText;
+    public partial string BtnSendSmsCodeText { get; set; } = DefaultBtnSendSmsCodeText;
 
     public bool IsUnTimeLimit => TimeLimit != SMSInterval;
 
     public bool SendSmsCodeSuccess { get; set; }
 
     [Reactive]
-    public bool IsLoading { get; set; }
+    public partial bool IsLoading { get; set; }
 
     [Reactive]
-    public bool IsFastLogin { get; set; }
+    public partial bool IsFastLogin { get; set; }
 
     [Reactive]
-    public short LoginState { get; set; }
+    public partial short LoginState { get; set; }
 
     //public SteamUser? SteamUser { get; } = SteamConnectService.Current.CurrentSteamUser;
 
@@ -157,5 +158,5 @@ public partial class LoginOrRegisterWindowViewModel
     /// 快速登录渠道组
     /// </summary>
     [Reactive]
-    public ObservableCollection<ExternalLoginChannelViewModel> ExternalLoginChannels { get; set; }
+    public partial ObservableCollection<ExternalLoginChannelViewModel> ExternalLoginChannels { get; set; }
 }

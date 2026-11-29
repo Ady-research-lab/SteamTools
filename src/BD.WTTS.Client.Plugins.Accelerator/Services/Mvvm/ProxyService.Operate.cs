@@ -84,7 +84,7 @@ partial class ProxyService
                 .Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             if (!await CheckDnsServersAsync(servers, timeout.Token))
-                Toast.Show(ToastIcon.Warning, "DNS 预检查未通过或超时，加速仍会按配置顺序尝试服务器；请检查网络或解析设置。");
+                Toast.Show(ToastIcon.Warning, Strings.L10nAccel_120);
         }
 
         Lazy<IPAddress> proxyIp_ = new(() => ReverseProxySettings.GetProxyIp(proxyIp));
@@ -285,7 +285,10 @@ partial class ProxyService
                     }
                     break;
             }
-            _StartAccelerateTime = DateTimeOffset.Now;
+            traySession = new(Stopwatch.GetTimestamp(),
+                onlyEnableProxyScript || proxyDomains == null ? [] : proxyDomains.OrderBy(static project => project.Order)
+                    .Select(static project => project.Name).ToArray(),
+                ReadTrayTraffic);
             StartTimer();
             return default;
         }
@@ -308,7 +311,7 @@ partial class ProxyService
             {
                 if (startProxyResult.Code == StartProxyResultCode.ListenerBindFailed)
                 {
-                    return $"无法监听代理端口（{ports}）。请检查端口是否被其他程序占用或被系统保留，以及安全软件是否阻止监听。";
+                    return string.Format(Strings.L10nAccel_121, ports);
                 }
                 if (CertificateFailurePresenter.IsCertificateFailure(startProxyResult.Code))
                     return new OperateProxyServiceResult("Certificate operation failed.", CertificateError: startProxyResult.Code);
@@ -399,12 +402,13 @@ partial class ProxyService
                 break;
 #endif
         }
-        StopTimer(); // 停止 UI 计时器
 #if MACOS
         reverseProxyService.StopProxyAsync().GetAwaiter(); // 停止代理服务
 #else
         await reverseProxyService.StopProxyAsync(); // 停止代理服务
 #endif
+        StopTimer(); // 停止 UI 计时器
+        traySession = null;
         return default;
     }
 

@@ -250,21 +250,9 @@ public abstract partial class Startup
             #region CustomAppDomain 自定义应用程序域
 
 #if WINDOWS || LINUX
-#if DEBUG
-            try
-            {
-                // 调试时移动本机库到 native，通常指定了单个 RID(RuntimeIdentifier)
-                // 后本机库将位于程序根目录上否则将位于 runtimes 文件夹中
-                GlobalDllImportResolver.MoveFiles();
-            }
-            catch
-            {
-
-            }
-#if STARTUP_WATCH_TRACE || DEBUG
-            WatchTrace.Record("CustomAppDomain.MoveFiles");
-#endif
-#endif
+#if WINDOWS && !WTTS_NATIVE_AOT
+            GlobalDllImportResolver.RegisterJitResolver();
+#else
             // 监听当前应用程序域的程序集加载
             AppDomain.CurrentDomain.AssemblyLoad += (_, args)
                 => CurrentDomain_AssemblyLoad(args.LoadedAssembly);
@@ -294,10 +282,12 @@ public abstract partial class Startup
             var assemblies = AppDomain.CurrentDomain.GetAssemblies();
             foreach (var assembly in assemblies)
                 CurrentDomain_AssemblyLoad(assembly);
+#endif
 #if STARTUP_WATCH_TRACE || DEBUG
             WatchTrace.Record("CustomAppDomain.AssemblyLoad");
 #endif
 
+#if !WTTS_NATIVE_AOT
             // 自定义当前应用程序域程序集解析
             static string GetAssemblyLocation()
             {
@@ -357,6 +347,7 @@ public abstract partial class Startup
             };
 #if STARTUP_WATCH_TRACE || DEBUG
             WatchTrace.Record("CustomAppDomain.AssemblyResolve");
+#endif
 #endif
 #endif
 
@@ -484,7 +475,7 @@ Failed to initialize FileSystem, access denied.
                 return 0;
 
             // https://docs.microsoft.com/zh-cn/archive/msdn-magazine/2019/march/net-parse-the-command-line-with-system-commandline
-            var rootCommand = new RootCommand("命令行工具(Command Line Tools/CLT)");
+            var rootCommand = new RootCommand(Strings.L10nCore_CommandLineTools);
             ConfigureCommands(rootCommand);
 
             var exitCode = rootCommand.Parse(args).InvokeAsync().GetAwaiter().GetResult();

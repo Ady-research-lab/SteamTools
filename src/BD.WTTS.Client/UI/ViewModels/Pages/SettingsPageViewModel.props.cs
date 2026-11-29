@@ -11,18 +11,12 @@ public sealed partial class SettingsPageViewModel : TabItemViewModel
 
     public override string IconKey => "avares://BD.WTTS.Client.Avalonia/UI/Assets/Icons/settings.ico";
 
-    public static string? SelectLanguageKey { get; private set; }
-
     KeyValuePair<string, string> _SelectLanguage;
 
     public KeyValuePair<string, string> SelectLanguage
     {
         get => _SelectLanguage;
-        set
-        {
-            this.RaiseAndSetIfChanged(ref _SelectLanguage, value);
-            SelectLanguageKey = value.Key;
-        }
+        set => this.RaiseAndSetIfChanged(ref _SelectLanguage, value);
     }
 
     KeyValuePair<string, string> _SelectFont;
@@ -81,7 +75,7 @@ public sealed partial class SettingsPageViewModel : TabItemViewModel
     };
 
     [Reactive]
-    public ObservableCollection<PluginResult<IPlugin>>? Plugins { get; set; }
+    public partial ObservableCollection<PluginResult<IPlugin>>? Plugins { get; set; }
 
     [IgnoreDataMember, MPIgnore, MP2Ignore, N_JsonIgnore, S_JsonIgnore]
     public ICommand? DeletePlugin_Click { get; }

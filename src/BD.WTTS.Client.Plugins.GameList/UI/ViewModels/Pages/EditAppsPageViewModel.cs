@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace BD.WTTS.UI.ViewModels;
 
-public sealed class EditAppsPageViewModel : ViewModelBase
+public sealed partial class EditAppsPageViewModel : ViewModelBase
 {
     public static string DisplayName => Strings.GameList_EditedAppsSaveManger;
 
@@ -17,9 +16,13 @@ public sealed class EditAppsPageViewModel : ViewModelBase
     public bool IsSteamEditedAppsEmpty => !SteamEditedApps.Any_Nullable();
 
     [Reactive]
-    public bool IsExportingBackup { get; set; }
+    public partial bool IsExportingBackup { get; set; }
 
     public ICommand EditAppInfoClickCommand { get; }
+    public ICommand ApplyToSteamCommand { get; }
+    public ICommand RefreshCommand { get; }
+    public ICommand ExportCommand { get; }
+    public ICommand ImportCommand { get; }
 
     public EditAppsPageViewModel()
     {
@@ -32,6 +35,10 @@ public sealed class EditAppsPageViewModel : ViewModelBase
           .Subscribe(_ => this.RaisePropertyChanged(nameof(IsSteamEditedAppsEmpty)));
 
         EditAppInfoClickCommand = ReactiveCommand.Create<SteamApp>(GameListPageViewModel.EditAppInfoClick);
+        ApplyToSteamCommand = ReactiveCommand.CreateFromTask(SaveSteamEditedApps);
+        RefreshCommand = ReactiveCommand.Create(LoadSteamEditedApps);
+        ExportCommand = ReactiveCommand.CreateFromTask(ExportSteamEditedAppsBackup);
+        ImportCommand = ReactiveCommand.CreateFromTask(ImportSteamEditedAppsBackup);
 
         LoadSteamEditedApps();
     }
@@ -43,18 +50,25 @@ public sealed class EditAppsPageViewModel : ViewModelBase
 
     public async Task SaveSteamEditedApps()
     {
-        var stmService = ISteamService.Instance;
-        if (await stmService.SaveAppInfosToSteam())
+        var steam = ISteamService.Instance;
+        try
         {
-            if (await MessageBox.ShowAsync(Strings.SaveEditedAppInfo_RestartSteamTip, AssemblyInfo.Trademark, MessageBox.Button.OKCancel) == MessageBox.Result.OK)
+            if (steam.IsRunningSteamProcess)
             {
-                await stmService.TryKillSteamProcess();
-                stmService.StartSteamWithParameter();
+                Toast.Show(ToastIcon.Warning, Strings.L10nGames_ExitSteamBeforeApply);
+                return;
             }
-            Toast.Show(ToastIcon.Success, Strings.SaveEditedAppInfo_SaveToSteamSuccess);
+
+            if (await steam.SaveAppInfosToSteam())
+                Toast.Show(ToastIcon.Success, Strings.SaveEditedAppInfo_SaveToSteamSuccess);
+            else if (steam.IsRunningSteamProcess)
+                Toast.Show(ToastIcon.Warning, Strings.L10nGames_ExitSteamBeforeApply);
+            else
+                Toast.Show(ToastIcon.Error, Strings.SaveEditedAppInfo_SaveToSteamFailed);
         }
-        else
+        catch (Exception ex)
         {
+            Log.Error(nameof(EditAppsPageViewModel), ex, "Unable to apply game edits to Steam.");
             Toast.Show(ToastIcon.Error, Strings.SaveEditedAppInfo_SaveToSteamFailed);
         }
     }
@@ -66,62 +80,34 @@ public sealed class EditAppsPageViewModel : ViewModelBase
             return;
         }
 
-        if (!SteamEditedApps.Any())
-        {
-            Toast.Show(ToastIcon.Warning, "没有可导出的已修改游戏数据。");
-            return;
-        }
-
-        var result = await FilePicker2.SaveAsync(new PickOptions
-        {
-            PickerTitle = "导出编辑游戏数据备份",
-            InitialFileName = $"steam-edited-apps-{DateTime.Now:yyyyMMddHHmmss}.stmbak",
-        });
-
-        if (result == null)
-        {
-            return;
-        }
-
         try
         {
             IsExportingBackup = true;
-            var exportData = await Task.Run(async () =>
+            var edits = await Task.Run(() => ISteamService.Instance.GetAppInfoEdits()
+                .Where(entry => !entry.Value.IsEmpty).ToDictionary(entry => entry.Key, entry => entry.Value));
+            if (edits.Count == 0)
             {
-                var stmService = ISteamService.Instance;
-                var applist = await stmService.GetAppInfos(true);
-                var editApps = SteamConnectService.Current.SteamApps.Items
-                    .Where(s => s.IsEdited)
-                    .ToDictionary(s => s.AppId, s => s);
-                var modifiedApps = new List<ModifiedApp>();
-
-                foreach (var app in applist)
-                {
-                    if (editApps.TryGetValue(app.AppId, out var editApp))
-                    {
-                        app.SetEditProperty(editApp);
-                        modifiedApps.Add(new ModifiedApp(app));
-                    }
-                }
-
-                return (ModifiedApps: modifiedApps, Bytes: Serializable.SMP(modifiedApps));
-            });
-
-            if (!exportData.ModifiedApps.Any())
-            {
-                Toast.Show(ToastIcon.Error, "导出失败：没有可序列化的修改数据。");
+                Toast.Show(ToastIcon.Warning, Strings.L10nGames_ExportEmpty);
                 return;
             }
 
+            var result = await FilePicker2.SaveAsync(new PickOptions
+            {
+                PickerTitle = Strings.L10nGames_ExportTitle,
+                InitialFileName = $"steam-edited-apps-{DateTime.Now:yyyyMMddHHmmss}.stmbak",
+            });
+            if (result == null)
+                return;
+
             using var stream = result.OpenWrite();
-            await stream.WriteAsync(exportData.Bytes, 0, exportData.Bytes.Length);
+            await Task.Run(() => SteamAppEditBackup.Write(stream, edits));
             await stream.FlushAsync();
 
-            Toast.Show(ToastIcon.Success, $"导出成功，共 {exportData.ModifiedApps.Count} 条修改数据。");
+            Toast.Show(ToastIcon.Success, string.Format(Strings.L10nGames_ExportSuccess, edits.Count));
         }
         catch
         {
-            Toast.Show(ToastIcon.Error, "导出失败，请检查文件权限后重试。");
+            Toast.Show(ToastIcon.Error, Strings.L10nGames_ExportFailed);
         }
         finally
         {
@@ -131,47 +117,36 @@ public sealed class EditAppsPageViewModel : ViewModelBase
 
     public async Task ImportSteamEditedAppsBackup()
     {
-        var file = await FilePicker2.PickAsync(new PickOptions
-        {
-            PickerTitle = "导入编辑游戏数据备份",
-        });
-
-        if (file == null)
-        {
-            return;
-        }
-
         try
         {
-            await using var stream = await file.OpenReadAsync();
-            var modifiedApps = Serializable.DMP<List<ModifiedApp>>(stream);
-            if (!modifiedApps.Any_Nullable())
+            var file = await FilePicker2.PickAsync(new PickOptions
             {
-                Toast.Show(ToastIcon.Warning, "导入文件中没有可还原的数据。");
+                PickerTitle = Strings.L10nGames_ImportTitle,
+            });
+            if (file == null)
+                return;
+
+            await using var stream = await file.OpenReadAsync();
+            var edits = await Task.Run(() => SteamAppEditBackup.Read(stream));
+            if (edits.Count == 0)
+            {
+                Toast.Show(ToastIcon.Warning, Strings.L10nGames_ImportEmpty);
                 return;
             }
 
-            var applyCount = SteamConnectService.Current.ApplyModifiedApps(modifiedApps);
+            var applyCount = await SteamConnectService.Current.ImportGameAppEditsAsync(edits);
             if (applyCount <= 0)
             {
-                Toast.Show(ToastIcon.Warning, "导入完成，但未匹配到可还原的游戏。\n请确认账号或游戏库与备份来源一致。");
+                Toast.Show(ToastIcon.Warning, Strings.L10nGames_ImportNoMatches);
                 return;
             }
 
             this.RaisePropertyChanged(nameof(IsSteamEditedAppsEmpty));
-            Toast.Show(ToastIcon.Success, $"导入成功，已还原 {applyCount} 个游戏的修改数据。");
+            Toast.Show(ToastIcon.Success, string.Format(Strings.L10nGames_ImportSuccess, applyCount));
         }
         catch
         {
-            Toast.Show(ToastIcon.Error, "导入失败，文件格式可能不正确。");
+            Toast.Show(ToastIcon.Error, Strings.L10nGames_ImportFailed);
         }
     }
-
-    //public async Task ClearSteamEditedApps()
-    //{
-    //    if (await MessageBox.ShowAsync("确定要重置所有的已修改数据吗？(该操作不可还原)", AssemblyInfo.Trademark, MessageBox.Button.OKCancel) == MessageBox.Result.OK)
-    //    {
-
-    //    }
-    //}
 }

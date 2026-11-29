@@ -147,23 +147,13 @@ public class PageBase : UserControl
         _detailsPanel = e.NameScope.Find<Panel>("PageDetails");
         _scroller = e.NameScope.Find<ScrollViewer>("PageScroller");
     }
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnAttachedToVisualTree(e);
-        if (TopLevel.GetTopLevel(this) is MainWindow window &&
-            this.GetVisualAncestors().OfType<MainView>().Any())
-            window.TrackPage(this);
-    }
-
-
     protected override void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
         _backgroundSubscription ??= UISettings.WindowBackgroundCustomImage.Subscribe(x => IsShowBackgroundImage = !x);
         _hasLoaded = true;
-        SetDetailsAnimation();
-        SetTabsAnimation();
-        TrayPageState.Restore(this);
+        EnsureOffsetAnimation(_detailsPanel);
+        EnsureOffsetAnimation(_tabsHost);
     }
 
     protected override void OnUnloaded(RoutedEventArgs e)
@@ -239,13 +229,13 @@ public class PageBase : UserControl
         _cts = null;
     }
 
-    private void SetTabsAnimation()
+    private static void EnsureOffsetAnimation(Visual? host)
     {
-        if (_tabsHost == null)
+        if (host == null)
             return;
 
-        var ec = ElementComposition.GetElementVisual(_tabsHost);
-        if (ec == null)
+        var ec = ElementComposition.GetElementVisual(host);
+        if (ec == null || ec.ImplicitAnimations?.ContainsKey("Offset") == true)
             return;
         var compositor = ec.Compositor;
 
@@ -254,31 +244,8 @@ public class PageBase : UserControl
         offsetAnimation.InsertExpressionKeyFrame(1.0f, "this.FinalValue");
         offsetAnimation.Duration = TimeSpan.FromMilliseconds(250);
 
-        var ani = compositor.CreateImplicitAnimationCollection();
-        ani["Offset"] = offsetAnimation;
-
-        ec.ImplicitAnimations = ani;
-    }
-
-    private void SetDetailsAnimation()
-    {
-        if (_detailsPanel == null)
-            return;
-
-        var ec = ElementComposition.GetElementVisual(_detailsPanel);
-        if (ec == null)
-            return;
-        var compositor = ec.Compositor;
-
-        var offsetAnimation = compositor.CreateVector3KeyFrameAnimation();
-        offsetAnimation.Target = "Offset";
-        offsetAnimation.InsertExpressionKeyFrame(1.0f, "this.FinalValue");
-        offsetAnimation.Duration = TimeSpan.FromMilliseconds(250);
-
-        var ani = compositor.CreateImplicitAnimationCollection();
-        ani["Offset"] = offsetAnimation;
-
-        ec.ImplicitAnimations = ani;
+        var animations = ec.ImplicitAnimations ??= compositor.CreateImplicitAnimationCollection();
+        animations["Offset"] = offsetAnimation;
     }
 
     //private void FrameNavigatingFrom(object? sender, NavigatingCancelEventArgs e)
@@ -337,16 +304,11 @@ public class PageBase<TViewModel> : PageBase, IViewFor<TViewModel> where TViewMo
     /// </summary>
     public PageBase() : base()
     {
-        if (TrayPageState.GetViewModel<TViewModel>(GetType()) is { } savedViewModel)
-            DataContext = savedViewModel;
-
-        // This WhenActivated block calls ViewModel's WhenActivated
-        // block if the ViewModel implements IActivatableViewModel.
-
-        this.WhenActivated(disposables =>
-        {
-            //disposables.Add(UISettings.WindowBackgroundCustomImage.Subscribe(x => IsShowBackgroundImage = !x));
-        });
+#if WTTS_NATIVE_AOT
+        NativeViewModelActivation.Attach(this);
+#else
+        this.WhenActivated();
+#endif
         this.GetObservable(ViewModelProperty).Subscribe(OnViewModelChanged);
     }
 

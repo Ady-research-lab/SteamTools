@@ -1,23 +1,14 @@
-using Avalonia.Data;
 using BD.WTTS.Plugins.Abstractions;
-using LiveChartsCore;
-using LiveChartsCore.SkiaSharpView;
-using SkiaSharp;
 using static BD.WTTS.Startup;
 
 namespace BD.WTTS.UI.Views.Windows;
 
 public sealed partial class MainWindow : ReactiveAppWindow<MainWindowViewModel>
 {
-    readonly List<WeakReference<Control>> trackedPages = new();
-    bool closingForTray;
-    MainWindowViewState? closingState;
-
     public MainWindow()
     {
         InitializeComponent();
         ClosingBehavior = WindowClosingBehavior.OwnerWindowOnly;
-        _ = new MainWindowTrayLifetime(this);
         if (!AppSplashScreen.IsInitialized)
             SplashScreen = new AppSplashScreen();
         else
@@ -31,12 +22,11 @@ public sealed partial class MainWindow : ReactiveAppWindow<MainWindowViewModel>
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        if (!closingForTray && GeneralSettings.TrayIcon.Value &&
+        if (GeneralSettings.TrayIcon.Value &&
             e.CloseReason is WindowCloseReason.WindowClosing or WindowCloseReason.Undefined)
         {
             e.Cancel = true;
-            if (!HasProtectedUi())
-                Hide();
+            Hide();
         }
         base.OnClosing(e);
 
@@ -44,92 +34,6 @@ public sealed partial class MainWindow : ReactiveAppWindow<MainWindowViewModel>
         {
             Steamworks.SteamFriends.ClearRichPresence();
         }
-    }
-
-    protected override bool DisposeViewModelOnClose => !closingForTray;
-
-    internal void TrackPage(Control page)
-    {
-        for (var i = trackedPages.Count - 1; i >= 0; i--)
-        {
-            if (!trackedPages[i].TryGetTarget(out var tracked))
-                trackedPages.RemoveAt(i);
-            else if (ReferenceEquals(tracked, page))
-                return;
-        }
-        trackedPages.Add(new WeakReference<Control>(page));
-    }
-
-    internal bool HasProtectedUi()
-    {
-        if (MainWindowUiActivity.IsActive)
-            return true;
-        if (App.Instance.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
-            desktop.Windows.Any(x => !ReferenceEquals(x, this) && x.PlatformImpl != null))
-            return true;
-        return this.GetVisualDescendants().OfType<SteamLoginView>()
-            .Any(x => x.ViewModel?.HasPendingLogin == true);
-    }
-
-    bool HasUnboundInput()
-    {
-        foreach (var visual in this.GetVisualDescendants())
-        {
-            if (visual is AutoCompleteBox { Text.Length: > 0 } search &&
-                BindingOperations.GetBindingExpressionBase(search, AutoCompleteBox.TextProperty) == null)
-                return true;
-
-            if (visual is TextBox { IsReadOnly: false, Text.Length: > 0 } text &&
-                !text.GetVisualAncestors().OfType<AutoCompleteBox>().Any() &&
-                BindingOperations.GetBindingExpressionBase(text, TextBox.TextProperty) == null)
-                return true;
-        }
-        return false;
-    }
-
-    internal bool TryCloseForTray(WindowState lastVisibleState)
-    {
-        if (!AppSplashScreen.IsInitialized || IViewModelManager.Instance.MainWindow2?.IsInitialized != true ||
-            HasProtectedUi() || HasUnboundInput() || Content is not MainView)
-            return false;
-
-        var state = NavigationService.Instance.CaptureFrameState();
-        if (state == null)
-            return false;
-        foreach (var reference in trackedPages)
-        {
-            if (reference.TryGetTarget(out var page))
-                state.Pages[page.GetType()] = TrayPageState.Capture(page);
-        }
-        state.Position = Position;
-        state.Width = Width;
-        state.Height = Height;
-        state.WindowState = lastVisibleState;
-        closingState = state;
-        closingForTray = true;
-        try
-        {
-            Close();
-            return PlatformImpl == null;
-        }
-        finally
-        {
-            closingForTray = false;
-            closingState = null;
-        }
-    }
-
-    protected override void OnClosed(EventArgs e)
-    {
-        if (closingForTray && closingState is { } state)
-        {
-            if (Content is MainView view)
-                view.SaveFrameState(state);
-            AvaloniaToastServiceImpl.Instance.ReleaseSnackbarManager(this);
-            TrayPageState.Set(state.Pages);
-            App.Instance.ReleaseMainWindow(this, state);
-        }
-        base.OnClosed(e);
     }
 
     static DateTime lastOpenedTime;
@@ -250,48 +154,6 @@ public sealed class AppSplashScreen : IApplicationSplashScreen
 #endif
                     }
 
-                    LiveCharts.Configure(config =>
-                    {
-                        config
-                            // registers SkiaSharp as the library backend
-                            // REQUIRED unless you build your own
-                            .AddSkiaSharp();
-                        // adds the default supported types
-                        // OPTIONAL but highly recommend
-                        //.AddDefaultMappers()
-
-                        // select a theme, default is Light
-                        // OPTIONAL
-                        //.AddDarkTheme()
-
-                        // In case you need a non-Latin based font, you must register a typeface for SkiaSharp
-                        config.HasGlobalSKTypeface(SKFontManager.Default.MatchCharacter('汉')); // <- Chinese // mark
-                                                                                               //.HasGlobalSKTypeface(SKFontManager.Default.MatchCharacter('أ'))  // <- Arabic // mark
-                                                                                               //.HasGlobalSKTypeface(SKFontManager.Default.MatchCharacter('あ')) // <- Japanese // mark
-                                                                                               //.HasGlobalSKTypeface(SKFontManager.Default.MatchCharacter('헬')) // <- Korean // mark
-                                                                                               //.HasGlobalSKTypeface(SKFontManager.Default.MatchCharacter('Ж'))  // <- Russian // mark
-
-                        if (App.Instance.Theme != AppTheme.FollowingSystem)
-                        {
-                            if (App.Instance.Theme == AppTheme.Light)
-                                config.AddLightTheme();
-                            else
-                                config.AddDarkTheme();
-                        }
-                        else
-                        {
-                            var dps = IPlatformService.Instance;
-                            var isLightOrDarkTheme = dps.IsLightOrDarkTheme;
-                            if (isLightOrDarkTheme.HasValue)
-                            {
-                                var mThemeFS = IApplication.GetAppThemeByIsLightOrDarkTheme(isLightOrDarkTheme.Value);
-                                if (mThemeFS == AppTheme.Light)
-                                    config.AddLightTheme();
-                                else
-                                    config.AddDarkTheme();
-                            }
-                        }
-                    });
 
                     AdvertiseService.Current.InitAdvertise();
                     NoticeService.Current.GetNews();

@@ -7,10 +7,10 @@
     xmlns:s="https://steampp.net/services"
     xmlns:spp="https://steampp.net/ui"
     xmlns:ui="using:FluentAvalonia.UI.Controls"
-    Title="{Binding Name, Source={x:Static s:Plugin.Instance}, Mode=OneWay}"
+    Title="{x:Static spp:Strings.GameRelated}"
     d:DesignHeight="450"
     d:DesignWidth="800"
-    Description="{Binding Description, Source={x:Static s:Plugin.Instance}, Mode=OneWay}"
+    Description="{x:Static spp:Strings.L10nGames_ToolsDescription}"
     Subtitle="{Binding Author, Source={x:Static s:Plugin.Instance}, Mode=OneWay, Converter={StaticResource StringFormatConverter}, ConverterParameter=Plugin_Author}"
     mc:Ignorable="d">
     <spp:PageBase.PreviewImage>
@@ -30,24 +30,6 @@
     </spp:PageBase.TabContent>
     <spp:PageBase.ActionContent>
         <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button
-                Padding="8,4"
-                DockPanel.Dock="Right"
-                Theme="{StaticResource TransparentButton}">
-                <Panel>
-                    <Viewbox
-                        Width="16"
-                        Height="16"
-                        HorizontalAlignment="Left">
-                        <ui:FASymbolIcon Symbol="Refresh" />
-                    </Viewbox>
-                    <TextBlock
-                        Margin="28,4,0,4"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Center"
-                        Text="{Binding Path=Res.Refresh, Mode=OneWay, Source={x:Static s:ResourceService.Current}}" />
-                </Panel>
-            </Button>
             <DropDownButton
                 Padding="8"
                 HorizontalContentAlignment="Center"
@@ -58,15 +40,12 @@
                 Theme="{StaticResource TransparentButton}">
                 <DropDownButton.Flyout>
                     <ui:FAMenuFlyout Placement="BottomEdgeAlignedRight">
-                        <!--<ui:FAMenuFlyoutItem x:Name="PluginSettingButton" Text="{Binding Path=Res.Settings_Plugin, Mode=OneWay,Source={x:Static s:ResourceService.Current}}" />-->
+                        <!--<ui:FAMenuFlyoutItem x:Name="PluginSettingButton" Text="{x:Static spp:Strings.Settings_Plugin}" />-->
                         <!--<ui:FAMenuFlyoutSeparator  />-->
                         <ui:FAMenuFlyoutItem IsEnabled="False">
                             <ui:FAMenuFlyoutItem.Text>
                                 <MultiBinding StringFormat="{}{0}{1}">
-                                    <CompiledBindingExtension
-                                        Mode="OneWay"
-                                        Path="Res.Plugin_Version"
-                                        Source="{x:Static s:ResourceService.Current}" />
+                                    <Binding Mode="OneTime" Source="{x:Static spp:Strings.Plugin_Version}" />
                                     <CompiledBindingExtension
                                         Mode="OneWay"
                                         Path="Version"
@@ -74,9 +53,9 @@
                                 </MultiBinding>
                             </ui:FAMenuFlyoutItem.Text>
                         </ui:FAMenuFlyoutItem>
-                        <!--<ui:FAMenuFlyoutItem Text="{Binding Path=Res.ViewInStore, Mode=OneWay, Source={x:Static s:ResourceService.Current}}" />
-                        <ui:FAMenuFlyoutItem Text="{Binding Path=Res.UseHelp, Mode=OneWay, Source={x:Static s:ResourceService.Current}}" />
-                        <ui:FAMenuFlyoutItem Text="{Binding Path=Res.AboutThisPlugin, Mode=OneWay, Source={x:Static s:ResourceService.Current}}" />-->
+                        <!--<ui:FAMenuFlyoutItem Text="{x:Static spp:Strings.ViewInStore}" />
+                        <ui:FAMenuFlyoutItem Text="{x:Static spp:Strings.UseHelp}" />
+                        <ui:FAMenuFlyoutItem Text="{x:Static spp:Strings.AboutThisPlugin}" />-->
                     </ui:FAMenuFlyout>
                 </DropDownButton.Flyout>
             </DropDownButton>
@@ -100,9 +79,10 @@
             </ControlTheme>
         </ScrollViewer.Resources>
         <WrapPanel>
+            <!-- Launch button tags identify the cards for the native UI probe; the click handlers own navigation. -->
             <Border spp:Animations.EnableAnimations="False">
                 <Button
-                    Click="GameToolsPage_Click"
+                    Click="BorderlessGame_Click"
                     IsEnabled="{spp:OnPlatform Windows}"
                     Theme="{StaticResource NavButtonStyle}">
                     <Button.Tag>
@@ -120,10 +100,10 @@
                             Grid.Row="1"
                             Margin="12"
                             Spacing="5">
-                            <TextBlock FontWeight="SemiBold" Text="游戏无边框窗口化" />
+                            <TextBlock FontWeight="SemiBold" Text="{x:Static spp:Strings.L10nGames_BorderlessTitle}" />
                             <TextBlock
                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="仅 Windows 可用"
+                                Text="{x:Static spp:Strings.L10nGames_WindowsOnly}"
                                 Theme="{StaticResource CaptionTextBlockStyle}" />
                         </StackPanel>
                     </Grid>
@@ -132,7 +112,7 @@
 
             <Border spp:Animations.EnableAnimations="False">
                 <Button
-                    Click="GameToolsPage_Click"
+                    Click="VacRepair_Click"
                     IsEnabled="{spp:OnPlatform Windows}"
                     Theme="{StaticResource NavButtonStyle}">
 					<Button.Tag>
@@ -150,10 +130,10 @@
                             Grid.Row="1"
                             Margin="12"
                             Spacing="5">
-                            <TextBlock FontWeight="SemiBold" Text="CS:GO VAC 修复" />
+                            <TextBlock FontWeight="SemiBold" Text="{x:Static spp:Strings.L10nGames_VacTitle}" />
                             <TextBlock
                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="仅 Windows 可用"
+                                Text="{x:Static spp:Strings.L10nGames_WindowsOnly}"
                                 Theme="{StaticResource CaptionTextBlockStyle}" />
                         </StackPanel>
                     </Grid>
@@ -162,9 +142,7 @@
 			
             <Border spp:Animations.EnableAnimations="False">
                 <Button
-                    Click="GameToolsPage_Click"
                     IsEnabled="False"
-                    Tag="{x:Null}"
                     Theme="{StaticResource NavButtonStyle}">
                     <Grid RowDefinitions="3*,*">
                         <Border
@@ -178,10 +156,10 @@
                             Grid.Row="1"
                             Margin="12"
                             Spacing="5">
-                            <TextBlock FontWeight="SemiBold" Text="CPU 游戏调度优化" />
+                            <TextBlock FontWeight="SemiBold" Text="{x:Static spp:Strings.L10nGames_CpuScheduling}" />
                             <TextBlock
                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="功能尚未开放"
+                                Text="{x:Static spp:Strings.L10nGames_NotAvailable}"
                                 Theme="{StaticResource CaptionTextBlockStyle}" />
                         </StackPanel>
                     </Grid>

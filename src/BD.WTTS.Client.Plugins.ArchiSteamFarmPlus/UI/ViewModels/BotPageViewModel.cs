@@ -30,6 +30,7 @@ public partial class BotPageViewModel : ViewModelBase
           .Sort(SortExpressionComparer<BotViewModel>.Descending(x => x.Bot.BotName))
           .Bind(out _SteamBots)
           .Subscribe();
+
     }
 
     public async Task SelectBotFiles_Click()
@@ -130,10 +131,5 @@ public partial class BotPageViewModel : ViewModelBase
                 Toast.Show(ToastIcon.Success, BDStrings.ASF_DeleteBotSuccess);
             }
         }
-    }
-
-    public async void ShowAddBotWindow()
-    {
-        await IWindowManager.Instance.ShowAsync(AppEndPoint.ASF_AddBot, resizeMode: ResizeMode.CanResize);
     }
 }

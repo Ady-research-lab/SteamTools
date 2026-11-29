@@ -13,9 +13,9 @@
     x:DataType="spp:AuthenticatorRecoverPageViewModel"
     mc:Ignorable="d">
     <spp:ContentLoader
-        x:Name="ContentLoader"
-        IsLoading="{Binding !!!AuthenticatorDeleteBackups.Count, Mode=OneWay}"
-        NoResultMessage="{Binding Source={x:Static s:ResourceService.Current}, Path=Res.Auth_Sync_NoHasRecover, Mode=OneWay}">
+        IsLoading="{Binding IsLoading}"
+        IsShowNoResultText="{Binding !AuthenticatorDeleteBackups.Count}"
+        NoResultMessage="{x:Static spp:Strings.Auth_Sync_NoHasRecover}">
         <Grid RowDefinitions="*,Auto">
             <ItemsControl ItemsSource="{Binding AuthenticatorDeleteBackups, Mode=OneWay}">
                 <ItemsControl.ItemsPanel>
@@ -25,7 +25,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="spp:AuthenticatorRecoverModel">
-                        <ui:FASettingsExpander MinWidth="400" IsClickEnabled="False">
+                        <ui:FASettingsExpander IsClickEnabled="False">
                             <ui:FASettingsExpander.Header>
                                 <StackPanel Orientation="Horizontal">
                                     <CheckBox IsChecked="{Binding IsSelected}" />
@@ -36,14 +36,14 @@
                                         <TextBlock
                                             HorizontalAlignment="Left"
                                             VerticalAlignment="Center"
-                                            Text="{Binding Source={x:Static s:ResourceService.Current}, Path=Res.GeneralAuth_Name, Mode=OneWay}"
+                                            Text="{x:Static spp:Strings.GeneralAuth_Name}"
                                             TextTrimming="CharacterEllipsis" />
 
                                         <TextBlock
                                             VerticalAlignment="Top"
                                             FontSize="12"
                                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                            Text="{Binding Source={x:Static s:ResourceService.Current}, Path=Res.Auth_Sync_DeleteTime, Mode=OneWay}"
+                                            Text="{x:Static spp:Strings.Auth_Sync_DeleteTime}"
                                             TextWrapping="Wrap" />
                                     </StackPanel>
                                 </StackPanel>
@@ -76,9 +76,8 @@
                 Margin="0,5,0,0"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Command="{Binding Recover}"
-                Content="{Binding Source={x:Static s:ResourceService.Current}, Path=Res.Auth_Sync_VerifyRecover, Mode=OneWay}"
-                IsVisible="{Binding !#ContentLoader.IsLoading}" />
+                Command="{Binding RecoverCommand}"
+                Content="{x:Static spp:Strings.Auth_Sync_VerifyRecover}" />
         </Grid>
     </spp:ContentLoader>
 </UserControl>
